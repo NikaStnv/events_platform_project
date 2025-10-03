@@ -1,0 +1,194 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row">
+        <div class="col-12">
+            <h1 class="mb-4">Мій Профіль</h1>
+        </div>
+    </div>
+
+    <div class="row" id="profile-content">
+        <div class="col-12 text-center">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Завантаження...</span>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', async function() {
+    if (!eventPlatformAPI.isAuthenticated()) {
+        window.location.href = "{% url 'login' %}";
+        return;
+    }
+    
+    try {
+        const profile = await getProfile();
+        displayProfile(profile);
+    } catch (error) {
+        document.getElementById('profile-content').innerHTML = `
+            <div class="col-12">
+                <div class="alert alert-danger text-center">
+                    <h4>Помилка завантаження профілю</h4>
+                    <p>Будь ласка, спробуйте пізніше</p>
+                </div>
+            </div>
+        `;
+    }
+});
+
+async function getProfile() {
+    const token = localStorage.getItem('access_token');
+    const response = await fetch('/api/profile/', {
+        headers: {
+            'Authorization': `Bearer ${token}`
+        }
+    });
+    return await response.json();
+}
+
+function displayProfile(profile) {
+    const container = document.getElementById('profile-content');
+    
+    container.innerHTML = `
+        <div class="col-lg-4">
+            <div class="card shadow-sm mb-4">
+                <div class="card-body text-center">
+                    <img src="${profile.avatar || 'https://via.placeholder.com/150x150'}" 
+                         class="rounded-circle mb-3" 
+                         style="width: 150px; height: 150px; object-fit: cover;" 
+                         alt="${profile.first_name || 'Користувач'}">
+                    <h3>${profile.first_name || ''} ${profile.last_name || ''}</h3>
+                    <p class="text-muted">${profile.email || ''}</p>
+                    
+                    <div class="d-grid gap-2">
+                        <button class="btn btn-primary" onclick="editProfile()">
+                            <i class="fas fa-edit"></i> Редагувати профіль
+                        </button>
+                        <button class="btn btn-outline-secondary" onclick="changePassword()">
+                            <i class="fas fa-key"></i> Змінити пароль
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="card shadow-sm">
+                <div class="card-header bg-info text-white">
+                    <h6 class="mb-0">Статистика</h6>
+                </div>
+                <div class="card-body">
+                    <div class="text-center">
+                        <h4 class="text-primary">${profile.registered_events_count || 0}</h4>
+                        <p class="text-muted">Зареєстровані події</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-lg-8">
+            <div class="card shadow-sm mb-4">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0">Інформація профілю</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <p><strong>Ім'я:</strong> ${profile.first_name || 'Не вказано'}</p>
+                            <p><strong>Прізвище:</strong> ${profile.last_name || 'Не вказано'}</p>
+                            <p><strong>Email:</strong> ${profile.email || 'Не вказано'}</p>
+                        </div>
+                        <div class="col-md-6">
+                            <p><strong>Телефон:</strong> ${profile.phone || 'Не вказано'}</p>
+                            <p><strong>Дата реєстрації:</strong> ${profile.date_joined ? new Date(profile.date_joined).toLocaleDateString('uk-UA') : 'Не вказано'}</p>
+                        </div>
+                    </div>
+                    
+                    ${profile.bio ? `
+                    <div class="mt-3">
+                        <strong>Біографія:</strong>
+                        <p class="mt-2">${profile.bio}</p>
+                    </div>
+                    ` : ''}
+                </div>
+            </div>
+            
+            <div class="card shadow-sm">
+                <div class="card-header bg-secondary text-white">
+                    <h5 class="mb-0">Мої події</h5>
+                </div>
+                <div class="card-body" id="user-events">
+                    <div class="text-center">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Завантаження...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    // Загружаем события пользователя
+    loadUserEvents();
+}
+
+async function loadUserEvents() {
+    try {
+        const events = await eventPlatformAPI.getEvents();
+        // Здесь можно отфильтровать события пользователя
+        displayUserEvents(events.slice(0, 5)); // Показываем 5 последних
+    } catch (error) {
+        document.getElementById('user-events').innerHTML = `
+            <div class="alert alert-warning text-center">
+                Помилка завантаження подій
+            </div>
+        `;
+    }
+}
+
+function displayUserEvents(events) {
+    const container = document.getElementById('user-events');
+    
+    if (!events || events.length === 0) {
+        container.innerHTML = `
+            <div class="alert alert-info text-center">
+                <p class="mb-0">Ви ще не зареєструвалися на жодну подію</p>
+                <a href="{% url 'events_list' %}" class="btn btn-primary mt-2">Переглянути події</a>
+            </div>
+        `;
+        return;
+    }
+    
+    container.innerHTML = events.map(event => `
+        <div class="card mb-3">
+            <div class="card-body">
+                <div class="row align-items-center">
+                    <div class="col-md-8">
+                        <h6 class="card-title">${event.title}</h6>
+                        <p class="card-text text-muted small">
+                            <i class="fas fa-calendar"></i> ${new Date(event.date).toLocaleDateString('uk-UA')} | 
+                            <i class="fas fa-map-marker-alt"></i> ${event.location}
+                        </p>
+                    </div>
+                    <div class="col-md-4 text-end">
+                        <span class="badge bg-success me-2">Зареєстровано</span>
+                        <a href="/events/${event.id}/" class="btn btn-primary btn-sm">Детальніше</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `).join('');
+}
+
+function editProfile() {
+    alert('Функція редагування профілю буде реалізована найближчим часом!');
+}
+
+function changePassword() {
+    alert('Функція зміни пароля буде реалізована найближчим часом!');
+}
+</script>
+{% endblock %}

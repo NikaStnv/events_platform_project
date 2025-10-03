@@ -1,0 +1,189 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row">
+        <div class="col-12">
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb">
+                    <li class="breadcrumb-item"><a href="{% url 'home' %}">Головна</a></li>
+                    <li class="breadcrumb-item"><a href="{% url 'events_list' %}">Події</a></li>
+                    <li class="breadcrumb-item active">Деталі події</li>
+                </ol>
+            </nav>
+        </div>
+    </div>
+
+    <div class="row" id="event-detail">
+        <div class="col-12 text-center">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Завантаження...</span>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', async function() {
+    const eventId = window.location.pathname.split('/').filter(Boolean).pop();
+    
+    try {
+        const event = await getEventDetail(eventId);
+        displayEventDetail(event);
+    } catch (error) {
+        document.getElementById('event-detail').innerHTML = `
+            <div class="col-12">
+                <div class="alert alert-danger text-center">
+                    <h4>Помилка завантаження події</h4>
+                    <p>Подію не знайдено або сталася помилка</p>
+                    <a href="{% url 'events_list' %}" class="btn btn-primary">Назад до списку</a>
+                </div>
+            </div>
+        `;
+    }
+});
+
+async function getEventDetail(eventId) {
+    const token = localStorage.getItem('access_token');
+    const response = await fetch(`/api/events/${eventId}/`, {
+        headers: {
+            'Authorization': `Bearer ${token}`
+        }
+    });
+    return await response.json();
+}
+
+function displayEventDetail(event) {
+    const container = document.getElementById('event-detail');
+    
+    container.innerHTML = `
+        <div class="col-lg-8">
+            <div class="card shadow-sm mb-4">
+                <img src="${event.image || 'https://via.placeholder.com/800x400'}" 
+                     class="card-img-top" alt="${event.title}">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-start mb-3">
+                        <h1 class="card-title h2">${event.title}</h1>
+                        <span class="badge bg-${getStatusBadgeColor(event.event_status)} fs-6">
+                            ${getStatusText(event.event_status)}
+                        </span>
+                    </div>
+                    
+                    <div class="row mb-4">
+                        <div class="col-md-6">
+                            <p><i class="fas fa-calendar text-primary"></i> <strong>Дата:</strong> ${new Date(event.date).toLocaleDateString('uk-UA')}</p>
+                            <p><i class="fas fa-clock text-primary"></i> <strong>Час:</strong> ${event.start_time || 'Не вказано'}</p>
+                        </div>
+                        <div class="col-md-6">
+                            <p><i class="fas fa-map-marker-alt text-danger"></i> <strong>Місце:</strong> ${event.location}</p>
+                            <p><i class="fas fa-users text-success"></i> <strong>Місць:</strong> ${event.capacity}</p>
+                        </div>
+                    </div>
+                    
+                    <h4>Опис</h4>
+                    <p class="card-text">${event.description || 'Опис відсутній'}</p>
+                    
+                    ${event.agenda ? `
+                    <h4 class="mt-4">Програма</h4>
+                    <div class="card bg-light">
+                        <div class="card-body">
+                            <pre class="mb-0">${event.agenda}</pre>
+                        </div>
+                    </div>
+                    ` : ''}
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-lg-4">
+            <div class="card shadow-sm mb-4">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0">Інформація</h5>
+                </div>
+                <div class="card-body">
+                    <p><strong>Тип:</strong> ${event.event_type || 'Не вказано'}</p>
+                    <p><strong>Ціна:</strong> ${event.price ? event.price + ' грн' : 'Безкоштовно'}</p>
+                    <p><strong>Організатор:</strong> ${event.organizer || 'Не вказано'}</p>
+                    <p><strong>Контакти:</strong> ${event.contact_email || 'Не вказано'}</p>
+                    
+                    <div class="d-grid gap-2 mt-4">
+                        <button class="btn btn-success btn-lg" onclick="registerForEvent(${event.id})">
+                            <i class="fas fa-ticket-alt"></i> Зареєструватися
+                        </button>
+                        <button class="btn btn-outline-primary" onclick="shareEvent()">
+                            <i class="fas fa-share-alt"></i> Поділитися
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            ${event.speakers && event.speakers.length > 0 ? `
+            <div class="card shadow-sm">
+                <div class="card-header bg-secondary text-white">
+                    <h5 class="mb-0">Спікери</h5>
+                </div>
+                <div class="card-body">
+                    ${event.speakers.map(speaker => `
+                        <div class="d-flex align-items-center mb-3">
+                            <img src="${speaker.avatar || 'https://via.placeholder.com/50x50'}" 
+                                 class="rounded-circle me-3" 
+                                 style="width: 50px; height: 50px; object-fit: cover;" 
+                                 alt="${speaker.first_name}">
+                            <div>
+                                <h6 class="mb-0">${speaker.first_name} ${speaker.last_name}</h6>
+                                <small class="text-muted">${speaker.specialization || 'Спікер'}</small>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+            ` : ''}
+        </div>
+    `;
+}
+
+function getStatusBadgeColor(status) {
+    const colors = {
+        'PUBLISHED': 'success',
+        'DRAFT': 'secondary',
+        'CANCELLED': 'danger',
+        'ARCHIVED': 'warning'
+    };
+    return colors[status] || 'secondary';
+}
+
+function getStatusText(status) {
+    const texts = {
+        'PUBLISHED': 'Опубліковано',
+        'DRAFT': 'Чернетка',
+        'CANCELLED': 'Скасовано',
+        'ARCHIVED': 'В архіві'
+    };
+    return texts[status] || status;
+}
+
+function registerForEvent(eventId) {
+    if (!eventPlatformAPI.isAuthenticated()) {
+        window.location.href = "{% url 'login' %}";
+        return;
+    }
+    
+    // Здесь можно добавить логику регистрации на событие
+    alert('Функція реєстрації буде реалізована найближчим часом!');
+}
+
+function shareEvent() {
+    if (navigator.share) {
+        navigator.share({
+            title: document.title,
+            url: window.location.href
+        });
+    } else {
+        navigator.clipboard.writeText(window.location.href);
+        alert('Посилання скопійовано в буфер обміну!');
+    }
+}
+</script>
+{% endblock %}

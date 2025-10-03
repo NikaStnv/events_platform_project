@@ -1,0 +1,70 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-6">
+            <div class="card shadow">
+                <div class="card-header bg-primary text-white">
+                    <h4 class="mb-0">Вхід в систему</h4>
+                </div>
+                <div class="card-body">
+                    <div id="error-message" class="alert alert-danger d-none"></div>
+
+                    <form id="loginForm">
+                        {% csrf_token %}
+                        
+                        <div class="mb-3">
+                            <label for="email" class="form-label">Email</label>
+                            <input type="email" class="form-control" id="email" name="email" required>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="password" class="form-label">Пароль</label>
+                            <input type="password" class="form-control" id="password" name="password" required>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary w-100">Увійти</button>
+                    </form>
+                    
+                    <div class="text-center mt-3">
+                        <p>Не маєте акаунту? <a href="{% url 'register' %}">Зареєструватися</a></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('loginForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    
+    const data = {
+        email: document.getElementById('email').value,
+        password: document.getElementById('password').value
+    };
+    
+    try {
+        const response = await eventPlatformAPI.login(data);
+        
+        if (response.access) {
+            eventPlatformAPI.saveTokens(response);
+            window.location.href = '/';
+        } else {
+            showError(response.non_field_errors ? response.non_field_errors[0] : 'Невірний email або пароль');
+        }
+    } catch (error) {
+        showError('Помилка мережі');
+    }
+});
+
+function showError(message) {
+    const errorDiv = document.getElementById('error-message');
+    errorDiv.textContent = message;
+    errorDiv.classList.remove('d-none');
+}
+</script>
+{% endblock %}

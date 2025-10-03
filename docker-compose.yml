@@ -1,0 +1,61 @@
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: ./events_platform
+      dockerfile: Dockerfile
+    container_name: events_platform_backend
+    command: >
+      sh -c "pip install --no-cache-dir -r requirements.txt &&
+             python manage.py makemigrations &&
+             python manage.py migrate &&
+             python manage.py runserver 0.0.0.0:8000"
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./events_platform:/app  
+    depends_on:
+      - db
+    environment:
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_NAME=events_db
+      - DB_USER=postgres
+      - DB_PASSWORD=postgres
+    restart: always
+    
+  frontend:
+    build:
+      context: ./events_platform_frontend
+      dockerfile: Dockerfile
+    container_name: events_platform_frontend
+    command: >
+      sh -c "pip install --no-cache-dir -r requirements.txt &&
+             python manage.py makemigrations &&
+             python manage.py migrate &&
+             python manage.py runserver 0.0.0.0:8001"
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./events_platform_frontend:/app  
+    depends_on:
+      - backend
+    environment:
+      - BACKEND_URL=http://backend:8000
+    restart: always
+
+  db:
+    image: postgres:14
+    container_name: events_platform_db
+    environment:
+      - POSTGRES_DB=events_db
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:

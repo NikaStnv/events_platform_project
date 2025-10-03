@@ -1,0 +1,138 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row">
+        <div class="col-12">
+            <h1 class="mb-4">Спікери</h1>
+        </div>
+    </div>
+
+    <!-- Фильтры -->
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <input type="text" class="form-control" id="searchInput" placeholder="Пошук спікерів...">
+        </div>
+        <div class="col-md-3">
+            <select class="form-select" id="specializationFilter">
+                <option value="">Всі спеціалізації</option>
+                <option value="TECH">Технології</option>
+                <option value="BUSINESS">Бізнес</option>
+                <option value="DESIGN">Дизайн</option>
+                <option value="MARKETING">Маркетинг</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <select class="form-select" id="experienceFilter">
+                <option value="">Досвід</option>
+                <option value="JUNIOR">Початківець</option>
+                <option value="MIDDLE">Досвідчений</option>
+                <option value="SENIOR">Експерт</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="row" id="speakers-container">
+        <div class="col-12 text-center">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Завантаження...</span>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let allSpeakers = [];
+
+document.addEventListener('DOMContentLoaded', async function() {
+    try {
+        allSpeakers = await eventPlatformAPI.getSpeakers();
+        displaySpeakers(allSpeakers);
+        setupFilters();
+    } catch (error) {
+        document.getElementById('speakers-container').innerHTML = `
+            <div class="col-12 text-center">
+                <div class="alert alert-danger">Помилка завантаження спікерів</div>
+            </div>
+        `;
+    }
+});
+
+function displaySpeakers(speakers) {
+    const container = document.getElementById('speakers-container');
+    
+    if (!speakers || speakers.length === 0) {
+        container.innerHTML = `
+            <div class="col-12">
+                <div class="alert alert-info text-center">
+                    <h4>Спікерів не знайдено</h4>
+                    <p>Спробуйте змінити критерії пошуку</p>
+                </div>
+            </div>
+        `;
+        return;
+    }
+
+    container.innerHTML = speakers.map(speaker => `
+        <div class="col-md-6 col-lg-4 mb-4">
+            <div class="card h-100 card-hover shadow-sm">
+                <img src="${speaker.avatar || 'https://via.placeholder.com/300x300'}" 
+                     class="card-img-top rounded-circle mx-auto mt-3" 
+                     style="width: 150px; height: 150px; object-fit: cover;" 
+                     alt="${speaker.first_name} ${speaker.last_name}">
+                <div class="card-body text-center">
+                    <h5 class="card-title">${speaker.first_name} ${speaker.last_name}</h5>
+                    <p class="card-text text-muted">
+                        <i class="fas fa-briefcase"></i> ${speaker.specialization || 'Не вказано'}<br>
+                        <i class="fas fa-star"></i> ${getExperienceText(speaker.experience_level)}
+                    </p>
+                    <p class="card-text">${speaker.bio ? speaker.bio.substring(0, 100) + '...' : 'Опис відсутній'}</p>
+                    <div class="mb-2">
+                        <span class="badge bg-primary">${speaker.event_count || 0} подій</span>
+                    </div>
+                </div>
+                <div class="card-footer bg-transparent text-center">
+                    <a href="/speakers/${speaker.id}/" class="btn btn-primary btn-sm">Профіль</a>
+                    ${speaker.website ? `<a href="${speaker.website}" class="btn btn-outline-secondary btn-sm ms-1" target="_blank"><i class="fas fa-globe"></i></a>` : ''}
+                </div>
+            </div>
+        </div>
+    `).join('');
+}
+
+function setupFilters() {
+    document.getElementById('searchInput').addEventListener('input', filterSpeakers);
+    document.getElementById('specializationFilter').addEventListener('change', filterSpeakers);
+    document.getElementById('experienceFilter').addEventListener('change', filterSpeakers);
+}
+
+function filterSpeakers() {
+    const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+    const specializationFilter = document.getElementById('specializationFilter').value;
+    const experienceFilter = document.getElementById('experienceFilter').value;
+    
+    const filtered = allSpeakers.filter(speaker => {
+        const fullName = `${speaker.first_name} ${speaker.last_name}`.toLowerCase();
+        const matchesSearch = fullName.includes(searchTerm) ||
+                             (speaker.bio && speaker.bio.toLowerCase().includes(searchTerm));
+        const matchesSpecialization = !specializationFilter || speaker.specialization === specializationFilter;
+        const matchesExperience = !experienceFilter || speaker.experience_level === experienceFilter;
+        
+        return matchesSearch && matchesSpecialization && matchesExperience;
+    });
+    
+    displaySpeakers(filtered);
+}
+
+function getExperienceText(level) {
+    const texts = {
+        'JUNIOR': 'Початківець (1-3 роки)',
+        'MIDDLE': 'Досвідчений (3-5 років)',
+        'SENIOR': 'Експерт (5+ років)'
+    };
+    return texts[level] || 'Не вказано';
+}
+</script>
+{% endblock %}

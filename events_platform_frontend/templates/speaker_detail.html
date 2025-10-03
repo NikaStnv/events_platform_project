@@ -1,0 +1,197 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row">
+        <div class="col-12">
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb">
+                    <li class="breadcrumb-item"><a href="{% url 'home' %}">Головна</a></li>
+                    <li class="breadcrumb-item"><a href="{% url 'speakers_list' %}">Спікери</a></li>
+                    <li class="breadcrumb-item active">Профіль спікера</li>
+                </ol>
+            </nav>
+        </div>
+    </div>
+
+    <div class="row" id="speaker-detail">
+        <div class="col-12 text-center">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Завантаження...</span>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', async function() {
+    const speakerId = window.location.pathname.split('/').filter(Boolean).pop();
+    
+    try {
+        const speaker = await getSpeakerDetail(speakerId);
+        displaySpeakerDetail(speaker);
+    } catch (error) {
+        document.getElementById('speaker-detail').innerHTML = `
+            <div class="col-12">
+                <div class="alert alert-danger text-center">
+                    <h4>Помилка завантаження профілю</h4>
+                    <p>Спікера не знайдено або сталася помилка</p>
+                    <a href="{% url 'speakers_list' %}" class="btn btn-primary">Назад до списку</a>
+                </div>
+            </div>
+        `;
+    }
+});
+
+async function getSpeakerDetail(speakerId) {
+    const token = localStorage.getItem('access_token');
+    const response = await fetch(`/api/speakers/${speakerId}/`, {
+        headers: {
+            'Authorization': `Bearer ${token}`
+        }
+    });
+    return await response.json();
+}
+
+function displaySpeakerDetail(speaker) {
+    const container = document.getElementById('speaker-detail');
+    
+    container.innerHTML = `
+        <div class="col-lg-4">
+            <div class="card shadow-sm mb-4">
+                <div class="card-body text-center">
+                    <img src="${speaker.avatar || 'https://via.placeholder.com/300x300'}" 
+                         class="rounded-circle mb-3" 
+                         style="width: 200px; height: 200px; object-fit: cover;" 
+                         alt="${speaker.first_name} ${speaker.last_name}">
+                    <h2>${speaker.first_name} ${speaker.last_name}</h2>
+                    <p class="text-muted">${speaker.specialization || 'Спікер'}</p>
+                    
+                    <div class="mb-3">
+                        <span class="badge bg-primary fs-6">${getExperienceText(speaker.experience_level)}</span>
+                    </div>
+                    
+                    <div class="d-grid gap-2">
+                        ${speaker.website ? `
+                        <a href="${speaker.website}" class="btn btn-outline-primary" target="_blank">
+                            <i class="fas fa-globe"></i> Веб-сайт
+                        </a>
+                        ` : ''}
+                        
+                        ${speaker.linkedin ? `
+                        <a href="${speaker.linkedin}" class="btn btn-outline-primary" target="_blank">
+                            <i class="fab fa-linkedin"></i> LinkedIn
+                        </a>
+                        ` : ''}
+                        
+                        ${speaker.twitter ? `
+                        <a href="${speaker.twitter}" class="btn btn-outline-primary" target="_blank">
+                            <i class="fab fa-twitter"></i> Twitter
+                        </a>
+                        ` : ''}
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-lg-8">
+            <div class="card shadow-sm mb-4">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0">Про спікера</h5>
+                </div>
+                <div class="card-body">
+                    <p class="card-text">${speaker.bio || 'Біографія відсутня'}</p>
+                    
+                    <div class="row mt-4">
+                        <div class="col-md-6">
+                            <h6><i class="fas fa-envelope text-primary"></i> Контакти</h6>
+                            <p>${speaker.contact_email || 'Не вказано'}</p>
+                        </div>
+                        <div class="col-md-6">
+                            <h6><i class="fas fa-phone text-success"></i> Телефон</h6>
+                            <p>${speaker.phone || 'Не вказано'}</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="card shadow-sm">
+                <div class="card-header bg-secondary text-white">
+                    <h5 class="mb-0">Події спікера</h5>
+                </div>
+                <div class="card-body" id="speaker-events">
+                    <div class="text-center">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Завантаження...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    // Загружаем события спикера
+    loadSpeakerEvents(speaker.id);
+}
+
+async function loadSpeakerEvents(speakerId) {
+    try {
+        const events = await eventPlatformAPI.getEvents();
+        const speakerEvents = events.filter(event => 
+            event.speakers && event.speakers.some(s => s.id === speakerId)
+        );
+        
+        displaySpeakerEvents(speakerEvents);
+    } catch (error) {
+        document.getElementById('speaker-events').innerHTML = `
+            <div class="alert alert-warning text-center">
+                Помилка завантаження подій
+            </div>
+        `;
+    }
+}
+
+function displaySpeakerEvents(events) {
+    const container = document.getElementById('speaker-events');
+    
+    if (!events || events.length === 0) {
+        container.innerHTML = `
+            <div class="alert alert-info text-center">
+                <p class="mb-0">Наразі у цього спікера немає запланованих подій</p>
+            </div>
+        `;
+        return;
+    }
+    
+    container.innerHTML = events.map(event => `
+        <div class="card mb-3">
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-8">
+                        <h6 class="card-title">${event.title}</h6>
+                        <p class="card-text text-muted small">
+                            <i class="fas fa-calendar"></i> ${new Date(event.date).toLocaleDateString('uk-UA')} | 
+                            <i class="fas fa-map-marker-alt"></i> ${event.location}
+                        </p>
+                    </div>
+                    <div class="col-md-4 text-end">
+                        <a href="/events/${event.id}/" class="btn btn-primary btn-sm">Детальніше</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `).join('');
+}
+
+function getExperienceText(level) {
+    const texts = {
+        'JUNIOR': 'Початківець (1-3 роки)',
+        'MIDDLE': 'Досвідчений (3-5 років)',
+        'SENIOR': 'Експерт (5+ років)'
+    };
+    return texts[level] || 'Не вказано';
+}
+</script>
+{% endblock %}
